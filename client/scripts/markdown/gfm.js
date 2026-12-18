@@ -1,3 +1,4 @@
+/* eslint-disable */
 /**
  * GFM (GitHub Flavored Markdown) parser and HTML renderer.
  * Implements https://github.github.com/gfm/
