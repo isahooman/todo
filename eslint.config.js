@@ -137,20 +137,6 @@ export default [
       'jsdoc/valid-types': 'warn',
     },
   },
-  // Browser client: JSDoc is not required on every function.
-  {
-    files: ['client/**/*.js'],
-    rules: {
-      'jsdoc/require-jsdoc': 'off',
-      'jsdoc/require-param': 'off',
-      'jsdoc/require-param-description': 'off',
-      'jsdoc/require-param-name': 'off',
-      'jsdoc/require-param-type': 'off',
-      'jsdoc/require-returns': 'off',
-      'jsdoc/require-returns-description': 'off',
-      'jsdoc/require-returns-type': 'off',
-    },
-  },
   // These keep async signatures so the SQLite/Postgres services and the local (guest) API match their counterparts.
   {
     files: ['server/services/**/*.js', 'client/scripts/local/**/*.js'],
