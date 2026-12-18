@@ -1,0 +1,23 @@
+node_modules/
+
+# Build output
+dist/
+dist-canary/
+
+# server data
+server/data/
+
+# Environment / secrets
+.env
+!.env.example
+
+# Misc
+*.log
+.vscode/*
+*.backup
+*.bak
+
+# Local-only files
+*.service
+todo.md
+/dev

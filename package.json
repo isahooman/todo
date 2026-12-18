@@ -1,0 +1,48 @@
+{
+  "name": "pond-todo",
+  "title": "Pond Todo",
+  "version": "3.0.0",
+  "description": "todo web application",
+  "keywords": [
+    "todo",
+    "bun",
+    "self-hosted",
+    "oidc"
+  ],
+  "homepage": "https://github.com/isahooman/todo#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/isahooman/todo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/isahooman/todo/issues"
+  },
+  "license": "GPL-3.0",
+  "type": "module",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "NODE_ENV=production bun server/server.js",
+    "dev": "NODE_ENV=development bun --hot server/server.js",
+    "build": "bun server/build.js",
+    "migrate": "bun server/migrate.js",
+    "import:sqlite": "bun server/import-sqlite.js",
+    "service": "bash scripts/install-service.sh",
+    "service:windows": "powershell -ExecutionPolicy Bypass -File scripts/install-service.ps1",
+    "check": "bunx prettier . --write; bunx eslint . --fix"
+  },
+  "devDependencies": {
+    "eslint": "^9.38.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-jsdoc": "^48.0.6",
+    "globals": "^16.5.0",
+    "prettier": "3.8.4"
+  },
+  "engines": {
+    "bun": ">=1.0.0"
+  },
+  "os": [
+    "darwin",
+    "linux",
+    "win32"
+  ]
+}

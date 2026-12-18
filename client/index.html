@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pond Todo</title>
+
+    <link rel="stylesheet" href="/styles/styles.css" />
+    <link rel="stylesheet" href="/styles/markdown.css" />
+    <script type="module" src="/scripts/app.js"></script>
+  </head>
+
+  <body>
+    <dialog class="login-dialog" id="loginDialog">
+      <div class="login-form">
+        <header class="login-header">
+          <h1 class="login-title">Pond ToDo</h1>
+          <p class="login-description">Sign in to continue</p>
+        </header>
+        <footer class="login-footer">
+          <button type="button" class="btn btn-primary" id="guestBtn">Use as guest</button>
+          <form method="get" action="/api/auth/login" id="loginForm">
+            <input type="hidden" id="loginReturnTo" name="returnTo" value="/" />
+            <button type="submit" class="btn btn-secondary">Sign in</button>
+          </form>
+        </footer>
+      </div>
+    </dialog>
+
+    <nav class="app-top-nav" id="topNav" hidden>
+      <button type="button" class="nav-hamburger" id="navHamburgerBtn" aria-label="Menu" aria-expanded="false">
+        <span class="nav-hamburger-icon" aria-hidden="true"></span>
+      </button>
+      <div class="nav-title" id="navTitle"></div>
+      <button type="button" class="nav-user" id="navUserBtn" aria-label="Account">
+        <img class="nav-user-avatar" id="navUserAvatar" alt="" />
+        <span class="nav-user-name" id="navUserName"></span>
+      </button>
+      <button type="button" class="nav-filter" id="navFilterBtn" aria-label="Filter todos">
+        <span class="nav-filter-icon" aria-hidden="true"></span>
+      </button>
+    </nav>
+
+    <div class="side-nav-backdrop" id="sideNavBackdrop" hidden></div>
+
+    <nav class="app-side-nav" id="sideNav" hidden>
+      <div class="side-nav-resize-handle" id="sideNavResizeHandle"></div>
+    </nav>
+  </body>
+</html>
