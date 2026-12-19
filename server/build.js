@@ -72,18 +72,6 @@ function assertOutsideClient(target, label) {
 }
 
 /**
- * Compresses data.
- * @param {Uint8Array|string} data Data to compress.
- * @param {string} [format] Compression format.
- * @returns {Promise<Uint8Array>} Compressed bytes.
- * @author isahooman
- */
-async function compress(data, format = 'brotli') {
-  const bytes = await Bun.readableStreamToBytes(new Response(data).body.pipeThrough(new CompressionStream(format)));
-  return bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-}
-
-/**
  * Formats a compression summary.
  * @param {object} stats Totals from compressOutputs.
  * @param {number} stats.files Files compressed.
@@ -113,7 +101,10 @@ async function compressOutputs(dir) {
       const data = await file(full).bytes();
       if (data.length < MIN_COMPRESS_SIZE) return;
 
-      const br = await compress(data);
+      const compressed = await Bun.readableStreamToBytes(
+        new Response(data).body.pipeThrough(new CompressionStream('brotli'))
+      );
+      const br = compressed instanceof Uint8Array ? compressed : new Uint8Array(compressed);
       if (br.length >= data.length) return;
 
       await Bun.write(`${full}.br`, br);
@@ -276,55 +267,19 @@ async function hashClient() {
 }
 
 /**
- * Reads the version file from a build directory.
- * @param {string} dir Build directory.
- * @returns {Promise<object|null>} Version info, or null if missing.
- * @author isahooman
- */
-async function getVersion(dir) {
-  try {
-    return await file(path.join(dir, VERSION)).json();
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Reads version info for the live build.
  * @returns {Promise<object>} The version, builtAt and files.
  * @author isahooman
  */
 async function readLive() {
-  const info = await getVersion(LIVE);
+  const info = await file(path.join(LIVE, VERSION))
+    .json()
+    .catch(() => null);
   return {
     version: info?.version ?? null,
     builtAt: info?.builtAt ?? null,
     files: Array.isArray(info?.files) ? info.files : [],
   };
-}
-
-/**
- * Writes the version file into a build directory.
- * @param {string} dir Build directory.
- * @param {string} version Source hash.
- * @param {string} builtAt ISO timestamp.
- * @param {string[]} files Built URL paths.
- * @returns {Promise<void>} Resolves when finished.
- * @author isahooman
- */
-async function writeVersion(dir, version, builtAt, files) {
-  await Bun.write(path.join(dir, VERSION), JSON.stringify({ version, builtAt, files }, null, 2));
-}
-
-/**
- * Throws if the canary build is missing required files.
- * @returns {Promise<void>} Resolves when finished.
- * @author isahooman
- */
-async function assertCanaryComplete() {
-  for (const name of ['index.html', VERSION])
-    if (!(await file(path.join(CANARY, name)).exists()))
-      throw new Error(`canary is missing ${name} — refusing to promote`);
 }
 
 /**
@@ -338,6 +293,10 @@ export async function promoteCanaryClient() {
 
   const previous = path.join(ROOT, 'dist-prev');
   assertOutsideClient(previous, 'promotion backup');
+
+  for (const name of ['index.html', VERSION])
+    if (!(await file(path.join(CANARY, name)).exists()))
+      throw new Error(`canary is missing ${name} — refusing to promote`);
 
   await remove(previous);
 
@@ -380,14 +339,8 @@ export async function buildCanaryClient() {
   building = true;
 
   try {
-    let hash;
-    try {
-      hash = await hashClient();
-      console.log(`[BUILD] client hash=${short(hash)}`);
-    } catch (err) {
-      console.error('[BUILD] failed to hash client source:', err.message ?? err);
-      return;
-    }
+    const hash = await hashClient();
+    console.log(`[BUILD] client hash=${short(hash)}`);
 
     // Skip the build when the sources match the live version.
     live = await readLive();
@@ -397,8 +350,7 @@ export async function buildCanaryClient() {
     const { compression, files } = await build({ minify: true, outDir: CANARY, strictBuild: true, version: hash });
 
     const builtAt = new Date().toISOString();
-    await writeVersion(CANARY, hash, builtAt, files);
-    await assertCanaryComplete();
+    await Bun.write(path.join(CANARY, VERSION), JSON.stringify({ version: hash, builtAt, files }, null, 2));
     await promoteCanaryClient();
 
     live = { version: hash, builtAt, files };
@@ -426,28 +378,12 @@ export async function ensureClientBuilt() {
 }
 
 /**
- * Gets the live client version info.
- * @returns {Promise<object>} Copy of the version, builtAt and files.
- * @author isahooman
- */
-export async function getClientVersion() {
-  if (!live.version) live = await readLive();
-  return { ...live };
-}
-
-/**
  * Responds with the live client version.
- * @returns {Promise<Response>} JSON response, or a 500 on error.
+ * @returns {Response} JSON with the version, builtAt and files.
  * @author isahooman
  */
-export async function handleClientVersion() {
-  try {
-    const { version, builtAt, files } = await getClientVersion();
-    return Response.json({ version: version || null, builtAt: builtAt || null, files: files ?? [] });
-  } catch (error) {
-    console.error('[BUILD] client version unavailable:', error);
-    return Response.json({ error: 'Client version unavailable' }, { status: 500 });
-  }
+export function handleClientVersion() {
+  return Response.json(live);
 }
 
 if (import.meta.main) {
@@ -458,7 +394,10 @@ if (import.meta.main) {
   try {
     const version = await hashClient();
     const { jsRef, cssRef, compression, files } = await build({ minify, outDir, strictBuild, version });
-    await writeVersion(outDir, version, new Date().toISOString(), files);
+    await Bun.write(
+      path.join(outDir, VERSION),
+      JSON.stringify({ version, builtAt: new Date().toISOString(), files }, null, 2)
+    );
     console.log(`[BUILD]   JS:  ${jsRef}`);
     console.log(`[BUILD]   CSS: ${cssRef}`);
     if (compression) console.log(`[BUILD]   ${compressionStats(compression)}`);
