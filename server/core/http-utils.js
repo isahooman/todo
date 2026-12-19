@@ -70,7 +70,7 @@ function resolveStaticPath(pathname) {
 }
 
 function isRouteLikePath(pathname) {
-  if (pathname === '/') return false;
+  if (pathname === '/' || pathname === '/ws') return false;
   const decoded = decodeURIComponent(pathname);
   return !path.extname(decoded);
 }
@@ -138,7 +138,15 @@ function pickEncoding(entry, acceptEncoding) {
   return { body: entry.file, type: entry.type, encoding: null };
 }
 
+function hasHiddenSegment(pathname) {
+  return decodeURIComponent(pathname)
+    .split(/[\\/]/)
+    .some(segment => segment.startsWith('.'));
+}
+
 export async function serveStaticFile(pathname, options = {}) {
+  if (hasHiddenSegment(pathname)) return null;
+
   const safePath = resolveStaticPath(pathname);
   if (!safePath) return null;
 
