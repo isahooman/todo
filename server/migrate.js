@@ -4,6 +4,11 @@ import { MIGRATIONS as SQLITE_MIGRATIONS } from './migrations/sqlite.js';
 
 const MIGRATIONS = { postgres: POSTGRES_MIGRATIONS, sqlite: SQLITE_MIGRATIONS }[DB_TYPE] ?? [];
 
+/**
+ * Applies pending migrations to the database.
+ * @returns {Promise<void>} Resolves when finished.
+ * @author isahooman
+ */
 export async function runMigrations() {
   await migrationTransaction(null, d =>
     d.exec(`
@@ -14,6 +19,7 @@ export async function runMigrations() {
         `)
   );
 
+  // Check for unknown migrations
   const known = new Set(MIGRATIONS.map(m => m.id));
   const unknown = (await db().all('SELECT id FROM schema_migrations ORDER BY id'))
     .map(r => r.id)
@@ -24,6 +30,7 @@ export async function runMigrations() {
         `${unknown.length > 3 ? ', ...' : ''}). It was made by a newer version or a different schema.`
     );
 
+  // Skip migrations already recorded
   let count = 0;
   for (const migration of MIGRATIONS) {
     const { id, description, up } = migration;
