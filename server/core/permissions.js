@@ -2,6 +2,7 @@ import { getRequestSession } from '../services/auth.js';
 import { getMemberRole } from '../services/teams.js';
 import { loadProjectForUser, withGroups } from '../services/storage.js';
 import { jsonError } from './http-utils.js';
+import { checkRateLimit } from './rate-limit.js';
 
 const WRITABLE_ROLES = new Set(['member', 'lead']);
 const READABLE_ROLES = new Set([...WRITABLE_ROLES, 'viewer']);
@@ -46,6 +47,14 @@ export function withAuth(handler, ...paramNames) {
   return async req => {
     const auth = await requireAuth(req);
     if (auth.error) return auth.error;
+
+    const retryAfter = checkRateLimit(auth.user, req.method);
+    if (retryAfter) {
+      const response = jsonError('Too many requests', 429);
+      response.headers.set('Retry-After', String(retryAfter));
+      return response;
+    }
+
     auth.clientId = req.headers.get('x-client-id');
     return handler(req, auth, ...paramNames.map(name => req.params?.[name]));
   };
