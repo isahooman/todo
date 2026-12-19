@@ -39,8 +39,18 @@ function upgradeOrFail(server, req, data) {
   return server.upgrade(req, { data }) ? undefined : new Response('WebSocket upgrade failed', { status: 400 });
 }
 
+// Browsers always send Origin on WebSocket handshakes; reject cross-site ones (defense-in-depth on top of SameSite).
+function isSameOrigin(req) {
+  const origin = req.headers.get('origin');
+  if (!origin) return true;
+  const host = req.headers.get('host');
+  return !!host && URL.canParse(origin) && new URL(origin).host === host;
+}
+
 export async function handleWebSocketUpgrade(req, server) {
   if (pathnameOf(req) !== '/ws') return new Response('WebSocket endpoint not found', { status: 404 });
+
+  if (!isSameOrigin(req)) return new Response('Forbidden origin', { status: 403 });
 
   if (_shuttingDown) return new Response('Server shutting down', { status: 503, headers: { Connection: 'close' } });
 
