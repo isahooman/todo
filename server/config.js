@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 export const PORT = Number(process.env.PORT) || 17000;
 
 export const AUTO_BUILD = process.env.NODE_ENV !== 'development';
@@ -12,7 +14,8 @@ if (DATABASE_URL && DB_TYPE === 'sqlite') console.warn('[CONFIG] DATABASE_URL is
 const CLUSTER_EVENTS_ENV = process.env.CLUSTER_EVENTS === 'true';
 export const CLUSTER_EVENTS = CLUSTER_EVENTS_ENV && DB_TYPE === 'postgres';
 if (CLUSTER_EVENTS_ENV && !CLUSTER_EVENTS) console.warn('[CONFIG] CLUSTER_EVENTS needs Postgres; ignored');
-export const CLIENT_DIR = process.env.CLIENT_DIR || (process.env.NODE_ENV === 'production' ? './dist' : './client');
+export const OUT_DIR = path.resolve(process.env.OUT_DIR || '.');
+export const CLIENT_DIR = process.env.CLIENT_DIR || (process.env.NODE_ENV === 'production' ? path.join(OUT_DIR, 'dist') : './client');
 
 export const TRASH_CLEANUP_INTERVAL = 30 * 60 * 1000;
 

@@ -1,12 +1,12 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { AUTO_BUILD } from './config.js';
+import { AUTO_BUILD, OUT_DIR } from './config.js';
 
 const ROOT = process.cwd();
 const CLIENT = path.join(ROOT, 'client');
 const SHARED = path.join(ROOT, 'shared');
-const CANARY = path.join(ROOT, 'dist-canary');
-const LIVE = path.join(ROOT, 'dist');
+const CANARY = path.join(OUT_DIR, 'dist-canary');
+const LIVE = path.join(OUT_DIR, 'dist');
 const VERSION = 'client_version.json';
 const WORKER = 'sw.js';
 const MIN_COMPRESS_SIZE = 256;
@@ -291,7 +291,7 @@ export async function promoteCanaryClient() {
   assertOutsideClient(CANARY, 'canary source');
   assertOutsideClient(LIVE, 'live destination');
 
-  const previous = path.join(ROOT, 'dist-prev');
+  const previous = path.join(OUT_DIR, 'dist-prev');
   assertOutsideClient(previous, 'promotion backup');
 
   for (const name of ['index.html', VERSION])

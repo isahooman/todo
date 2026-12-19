@@ -1,8 +1,7 @@
 node_modules/
 
 # Build output
-dist/
-dist-canary/
+out/
 
 # server data
 server/data/
