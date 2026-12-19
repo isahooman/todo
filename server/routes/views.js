@@ -24,5 +24,5 @@ export async function getProjectView(req) {
   const project = await loadProject(projectId);
   if (!project) return jsonError('Project not found', 404);
 
-  return Response.json(await hydratePayloadWithUserNames({ ...project, accessRole: 'viewer' }));
+  return Response.json(await hydratePayloadWithUserNames({ ...project, accessRole: 'viewer' }, { allowEmail: false }));
 }

@@ -494,12 +494,15 @@ export async function setProjectTeam(projectId, teamId, updatedAt) {
   return row ? mapProjectRow(row) : null;
 }
 
-function resolveDisplayName(row) {
+function resolveDisplayName(row, { allowEmail = true } = {}) {
   if (!row) return null;
-  return row.name || row.givenName || row.preferredUsername || row.email || row.id || null;
+  const name = row.name || row.givenName || row.preferredUsername;
+  if (name) return name;
+  if (!allowEmail) return 'Unknown user';
+  return row.email || row.id || null;
 }
 
-async function buildUserNameMap(userIds = []) {
+async function buildUserNameMap(userIds = [], options) {
   if (!Array.isArray(userIds) || userIds.length === 0) return new Map();
 
   const uniqueIds = [...new Set(userIds.filter(id => typeof id === 'string' && id.trim()))];
@@ -510,17 +513,17 @@ async function buildUserNameMap(userIds = []) {
     uniqueIds
   );
 
-  const names = new Map(rows.map(row => [row.id, resolveDisplayName(row) || row.id]));
+  const names = new Map(rows.map(row => [row.id, resolveDisplayName(row, options) || row.id]));
 
   for (const id of uniqueIds) if (!names.has(id)) names.set(id, id);
 
   return names;
 }
 
-export async function hydratePayloadWithUserNames(payload) {
+export async function hydratePayloadWithUserNames(payload, { allowEmail = true } = {}) {
   if (payload === null) return payload;
   const actorIds = new Set();
   collectActorIds(payload, actorIds);
-  const userNames = await buildUserNameMap([...actorIds]);
+  const userNames = await buildUserNameMap([...actorIds], { allowEmail });
   return hydrateActorNames(payload, userNames);
 }
