@@ -5,7 +5,18 @@ import { AUTO_BUILD } from './config.js';
 const ROOT = process.cwd();
 const CLIENT = path.join(ROOT, 'client');
 const SHARED = path.join(ROOT, 'shared');
+const CANARY = path.join(ROOT, 'dist-canary');
+const LIVE = path.join(ROOT, 'dist');
+const VERSION = 'client_version.json';
+const WORKER = 'sw.js';
+const MIN_COMPRESS_SIZE = 256;
+const HASH_SKIP = new Set(['node_modules', '.git']);
 
+/**
+ * Bun plugin that resolves `/shared/...` imports.
+ * @type {object}
+ * @author isahooman
+ */
 const sharedImports = {
   name: 'shared-imports',
   setup(builder) {
@@ -14,12 +25,6 @@ const sharedImports = {
     }));
   },
 };
-const CANARY = path.join(ROOT, 'dist-canary');
-const LIVE = path.join(ROOT, 'dist');
-const VERSION = 'client_version.json';
-const WORKER = 'sw.js';
-const MIN_COMPRESS_SIZE = 256;
-const HASH_SKIP = new Set(['node_modules', '.git']);
 
 let live = { version: null, builtAt: null, files: [] };
 let building = false;
@@ -28,6 +33,13 @@ const file = target => Bun.file(target);
 const remove = target => fsp.rm(target, { recursive: true, force: true });
 const short = version => version?.slice(0, 12) ?? 'none';
 
+/**
+ * Lists files in a directory.
+ * @param {string} dir Directory to scan.
+ * @param {Function} [keep] Filter for relative paths.
+ * @returns {Promise<string[]>} Relative file paths.
+ * @author isahooman
+ */
 async function listFiles(dir, keep = () => true) {
   const files = [];
   for await (const rel of new Bun.Glob('**/*').scan({ cwd: dir, dot: true, onlyFiles: true }))
@@ -36,22 +48,61 @@ async function listFiles(dir, keep = () => true) {
   return files;
 }
 
+/**
+ * Lists built files as URL paths, skipping maps and Brotli copies.
+ * @param {string} dir Build output directory.
+ * @returns {Promise<string[]>} Sorted URL paths.
+ * @author isahooman
+ */
+async function listBuildFiles(dir) {
+  const skip = rel => rel.endsWith('.br') || rel.endsWith('.map') || rel === WORKER || rel === VERSION;
+  return (await listFiles(dir, rel => !skip(rel))).map(rel => '/' + rel.replaceAll('\\', '/')).sort();
+}
+
+/**
+ * Throws if a path is inside the read-only client directory.
+ * @param {string} target Path to check.
+ * @param {string} label Name used in the error message.
+ * @author isahooman
+ */
 function assertOutsideClient(target, label) {
   const resolved = path.resolve(target);
   if (resolved === CLIENT || resolved.startsWith(`${CLIENT}${path.sep}`))
     throw new Error(`[BUILD] Blocked ${label} inside read-only /client: ${resolved}`);
 }
 
+/**
+ * Compresses data.
+ * @param {Uint8Array|string} data Data to compress.
+ * @param {string} [format] Compression format.
+ * @returns {Promise<Uint8Array>} Compressed bytes.
+ * @author isahooman
+ */
 async function compress(data, format = 'brotli') {
   const bytes = await Bun.readableStreamToBytes(new Response(data).body.pipeThrough(new CompressionStream(format)));
   return bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
 }
 
+/**
+ * Formats a compression summary.
+ * @param {object} stats Totals from compressOutputs.
+ * @param {number} stats.files Files compressed.
+ * @param {number} stats.rawBytes Uncompressed bytes.
+ * @param {number} stats.brBytes Brotli bytes.
+ * @returns {string} Summary line.
+ * @author isahooman
+ */
 function compressionStats({ files, rawBytes, brBytes }) {
   const pct = rawBytes ? Math.round((1 - brBytes / rawBytes) * 100) : 0;
   return `compressed ${files} files: ${rawBytes}B raw -> ${brBytes}B Brotli (-${pct}%)`;
 }
 
+/**
+ * Writes Brotli copies of the files in a directory.
+ * @param {string} dir Directory to compress.
+ * @returns {Promise<object>} Compression totals.
+ * @author isahooman
+ */
 async function compressOutputs(dir) {
   const stats = { files: 0, rawBytes: 0, brBytes: 0 };
   const files = await listFiles(dir, rel => !rel.endsWith('.br'));
@@ -75,6 +126,15 @@ async function compressOutputs(dir) {
   return stats;
 }
 
+/**
+ * Checks a settled Bun.build result.
+ * Throws if the build failed, or warned in strict mode.
+ * @param {PromiseSettledResult} result Settled Bun.build promise.
+ * @param {string} label Build name used in errors.
+ * @param {boolean} strict Treat warnings as errors.
+ * @returns {object} The build output.
+ * @author isahooman
+ */
 function checkBuild(result, label, strict) {
   if (result.status === 'rejected') {
     const err = result.reason;
@@ -95,6 +155,16 @@ function checkBuild(result, label, strict) {
   return output;
 }
 
+/**
+ * Builds the client into an output directory.
+ * @param {object} [options] Build options.
+ * @param {boolean} [options.minify] Minify and Brotli-compress the output.
+ * @param {string} [options.outDir] Output directory outside /client.
+ * @param {boolean} [options.strictBuild] Fail on warnings.
+ * @param {string|null} [options.version] Version embedded in the bundle.
+ * @returns {Promise<object>} The JS and CSS references, compression stats, and built files.
+ * @author isahooman
+ */
 export async function build({ minify = true, outDir = LIVE, strictBuild = false, version = null } = {}) {
   assertOutsideClient(outDir, 'build output dir');
 
@@ -109,6 +179,7 @@ export async function build({ minify = true, outDir = LIVE, strictBuild = false,
     }),
   };
 
+  // Empty the output directory before building
   await remove(outDir);
 
   const [js, css] = await Promise.allSettled([
@@ -175,11 +246,11 @@ export async function build({ minify = true, outDir = LIVE, strictBuild = false,
   return { jsRef, cssRef, compression, files: await listBuildFiles(outDir) };
 }
 
-async function listBuildFiles(dir) {
-  const skip = rel => rel.endsWith('.br') || rel.endsWith('.map') || rel === WORKER || rel === VERSION;
-  return (await listFiles(dir, rel => !skip(rel))).map(rel => '/' + rel.replaceAll('\\', '/')).sort();
-}
-
+/**
+ * Hashes the client, shared sources and this script.
+ * @returns {Promise<string>} SHA-256 hex digest.
+ * @author isahooman
+ */
 async function hashClient() {
   const hash = new Bun.CryptoHasher('sha256');
   const skipped = rel =>
@@ -204,6 +275,12 @@ async function hashClient() {
   return hash.digest('hex');
 }
 
+/**
+ * Reads the version file from a build directory.
+ * @param {string} dir Build directory.
+ * @returns {Promise<object|null>} Version info, or null if missing.
+ * @author isahooman
+ */
 async function getVersion(dir) {
   try {
     return await file(path.join(dir, VERSION)).json();
@@ -212,6 +289,11 @@ async function getVersion(dir) {
   }
 }
 
+/**
+ * Reads version info for the live build.
+ * @returns {Promise<object>} The version, builtAt and files.
+ * @author isahooman
+ */
 async function readLive() {
   const info = await getVersion(LIVE);
   return {
@@ -221,16 +303,35 @@ async function readLive() {
   };
 }
 
+/**
+ * Writes the version file into a build directory.
+ * @param {string} dir Build directory.
+ * @param {string} version Source hash.
+ * @param {string} builtAt ISO timestamp.
+ * @param {string[]} files Built URL paths.
+ * @returns {Promise<void>} Resolves when finished.
+ * @author isahooman
+ */
 async function writeVersion(dir, version, builtAt, files) {
   await Bun.write(path.join(dir, VERSION), JSON.stringify({ version, builtAt, files }, null, 2));
 }
 
+/**
+ * Throws if the canary build is missing required files.
+ * @returns {Promise<void>} Resolves when finished.
+ * @author isahooman
+ */
 async function assertCanaryComplete() {
   for (const name of ['index.html', VERSION])
     if (!(await file(path.join(CANARY, name)).exists()))
       throw new Error(`canary is missing ${name} — refusing to promote`);
 }
 
+/**
+ * Moves the canary build into the live directory, rolling back on failure.
+ * @returns {Promise<void>} Resolves when finished.
+ * @author isahooman
+ */
 export async function promoteCanaryClient() {
   assertOutsideClient(CANARY, 'canary source');
   assertOutsideClient(LIVE, 'live destination');
@@ -240,6 +341,7 @@ export async function promoteCanaryClient() {
 
   await remove(previous);
 
+  // Keep the old build until the new build is promoted successfully.
   let moved = false;
   try {
     await fsp.rename(LIVE, previous);
@@ -267,6 +369,11 @@ export async function promoteCanaryClient() {
   await remove(previous).catch(() => undefined);
 }
 
+/**
+ * Builds the client into the canary directory, and promotes it if successful.
+ * @returns {Promise<void>} Resolves when finished.
+ * @author isahooman
+ */
 export async function buildCanaryClient() {
   if (building) return;
   assertOutsideClient(CANARY, 'canary output dir');
@@ -282,6 +389,7 @@ export async function buildCanaryClient() {
       return;
     }
 
+    // Skip the build when the sources match the live version.
     live = await readLive();
     if (hash === live.version) return;
 
@@ -304,6 +412,11 @@ export async function buildCanaryClient() {
   }
 }
 
+/**
+ * Loads live version info and runs the auto-build if enabled.
+ * @returns {Promise<void>} Resolves when finished.
+ * @author isahooman
+ */
 export async function ensureClientBuilt() {
   live = await readLive();
 
@@ -312,11 +425,21 @@ export async function ensureClientBuilt() {
   if (AUTO_BUILD) await buildCanaryClient();
 }
 
+/**
+ * Gets the live client version info.
+ * @returns {Promise<object>} Copy of the version, builtAt and files.
+ * @author isahooman
+ */
 export async function getClientVersion() {
   if (!live.version) live = await readLive();
   return { ...live };
 }
 
+/**
+ * Responds with the live client version.
+ * @returns {Promise<Response>} JSON response, or a 500 on error.
+ * @author isahooman
+ */
 export async function handleClientVersion() {
   try {
     const { version, builtAt, files } = await getClientVersion();
