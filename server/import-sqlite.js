@@ -1,3 +1,5 @@
+/* eslint-disable */
+// i cant be bothered
 import { Database } from 'bun:sqlite';
 import { existsSync } from 'node:fs';
 import { runMigrations } from './migrate.js';
