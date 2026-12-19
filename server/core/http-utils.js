@@ -1,4 +1,4 @@
-import { CLIENT_DIR, MAX_REQUEST_BODY_SIZE } from '../config.js';
+import { CLIENT_DIR, MAX_REQUEST_BODY_SIZE, OIDC_ISSUER } from '../config.js';
 import { isPgError, FOREIGN_KEY_VIOLATION } from '../services/db.js';
 import path from 'node:path';
 import { brotliCompressSync, constants as zlibConstants } from 'node:zlib';
@@ -234,12 +234,42 @@ async function compressResponse(req, response) {
   return new Response(compressed, { status: response.status, headers });
 }
 
+// OIDC avatars are served from the identity provider, so only its origin is allowed for remote images.
+const OIDC_ORIGIN = URL.canParse(OIDC_ISSUER) ? new URL(OIDC_ISSUER).origin : '';
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  `img-src 'self' data: ${OIDC_ORIGIN}`.trim(),
+  "font-src 'self'",
+  "connect-src 'self' ws: wss:",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const SECURITY_HEADERS = Object.entries({
+  'Content-Security-Policy': CSP,
+  'X-Content-Type-Options': 'nosniff',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+});
+
+export function applySecurityHeaders(headers) {
+  for (const [k, v] of SECURITY_HEADERS) headers.set(k, v);
+}
+
 export function withRoute(handler) {
   return async (req, ...rest) => {
     try {
       const response = await compressResponse(req, await handler(req, ...rest));
       applyCachePolicy(pathnameOf(req), response.headers, response.status);
-      response.headers.set('X-Content-Type-Options', 'nosniff');
+      applySecurityHeaders(response.headers);
       return response;
     } catch (error) {
       console.error('[HTTP] route error:', error);

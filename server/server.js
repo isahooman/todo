@@ -12,6 +12,7 @@ import {
   methodNotAllowedResponse,
   pathnameOf,
   serveStaticFile,
+  applySecurityHeaders,
 } from './core/http-utils.js';
 import { exportAccount, exportProject, importProject } from './routes/export.js';
 import { createViewLink, getProjectView } from './routes/views.js';
@@ -125,6 +126,11 @@ const routePatterns = Object.entries(apiRoutes).map(([route, handlers]) => ({
 async function serveStatic(req) {
   const pathname = pathnameOf(req);
   const headers = new Headers();
+  applySecurityHeaders(headers);
+  const secured = response => {
+    applySecurityHeaders(response.headers);
+    return response;
+  };
 
   try {
     if (pathname.startsWith('/api/')) {
@@ -132,12 +138,12 @@ async function serveStatic(req) {
       const allowed = [
         ...new Set(routePatterns.filter(({ pattern }) => pattern.test(pathname)).flatMap(({ methods }) => methods)),
       ];
-      if (allowed.length === 0) return jsonError('Not found', 404);
-      const response = jsonError('Method not allowed', 405);
+      if (allowed.length === 0) return secured(jsonError('Not found', 404));
+      const response = secured(jsonError('Method not allowed', 405));
       response.headers.set('Allow', allowed.join(', '));
       return response;
     }
-    if (req.method !== 'GET' && req.method !== 'HEAD') return methodNotAllowedResponse('GET, HEAD');
+    if (req.method !== 'GET' && req.method !== 'HEAD') return secured(methodNotAllowedResponse('GET, HEAD'));
 
     const result = await serveStaticFile(pathname, {
       method: req.method,
