@@ -272,9 +272,26 @@ export function applySecurityHeaders(headers) {
   for (const [k, v] of SECURITY_HEADERS) headers.set(k, v);
 }
 
+export function isSameOrigin(req) {
+  const fetchSite = req.headers.get('sec-fetch-site');
+  if (fetchSite) return fetchSite === 'same-origin';
+
+  const origin = req.headers.get('origin');
+  if (!origin) return true;
+  const host = req.headers.get('host');
+  return !!host && URL.canParse(origin) && new URL(origin).host === host;
+}
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 export function withRoute(handler) {
   return async (req, ...rest) => {
     try {
+      if (!SAFE_METHODS.has(req.method) && !isSameOrigin(req)) {
+        const response = jsonError('Cross-origin request blocked', 403);
+        applySecurityHeaders(response.headers);
+        return response;
+      }
       const response = await compressResponse(req, await handler(req, ...rest));
       applyCachePolicy(pathnameOf(req), response.headers, response.status);
       applySecurityHeaders(response.headers);

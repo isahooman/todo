@@ -10,7 +10,7 @@ import { countProjects } from '../services/storage.js';
 import { getSessionFromCookie, getSessionByToken } from '../services/auth.js';
 import { closeDb } from '../services/db.js';
 import { broadcast, onClusterEvent, stopClusterEvents } from './cluster.js';
-import { pathnameOf } from './http-utils.js';
+import { pathnameOf, isSameOrigin } from './http-utils.js';
 const TOPIC_BROWSERS = 'browsers';
 const userTopic = userId => `user:${userId}`;
 
@@ -37,14 +37,6 @@ const wsDebug = WS_DEBUG_ENABLED ? (...args) => console.log('[WS][DBG]', ...args
 
 function upgradeOrFail(server, req, data) {
   return server.upgrade(req, { data }) ? undefined : new Response('WebSocket upgrade failed', { status: 400 });
-}
-
-// Browsers always send Origin on WebSocket handshakes; reject cross-site ones (defense-in-depth on top of SameSite).
-function isSameOrigin(req) {
-  const origin = req.headers.get('origin');
-  if (!origin) return true;
-  const host = req.headers.get('host');
-  return !!host && URL.canParse(origin) && new URL(origin).host === host;
 }
 
 export async function handleWebSocketUpgrade(req, server) {
