@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 export const PORT = Number(process.env.PORT) || 17000;
+export const HOST = process.env.HOST || undefined;
 
 export const AUTO_BUILD = process.env.NODE_ENV !== 'development';
 export const DATABASE_URL = process.env.DATABASE_URL || '';

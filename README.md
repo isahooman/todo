@@ -175,10 +175,11 @@ Settings are read from environment variables in `.env`. Anything commented out i
 
 ### Server
 
-| Variable   | Default      | Description                   |
-| ---------- | ------------ | ----------------------------- |
-| `NODE_ENV` | `production` | `development` or `production` |
-| `PORT`     | `17000`      | Port the server listens on    |
+| Variable   | Default        | Description                   |
+| ---------- | -------------- | ----------------------------- |
+| `NODE_ENV` | `production`   | `development` or `production` |
+| `PORT`     | `17000`        | Port the server listens on    |
+| `HOST`     | all interfaces | Address the server binds to   |
 
 ### Database
 

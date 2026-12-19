@@ -20,6 +20,7 @@ import { handleLogin, handleCallback, handleAuthMe, handleLogout, handleProvider
 import {
   MAX_PAYLOAD_SIZE,
   MAX_IMPORT_BODY_SIZE,
+  HOST,
   PORT,
   WEBSOCKET_BACKPRESSURE_LIMIT,
   WEBSOCKET_IDLE_TIMEOUT,
@@ -191,6 +192,7 @@ async function startServer() {
 
     const server = Bun.serve({
       port: PORT,
+      hostname: HOST,
       idleTimeout: 30,
       development: process.env.NODE_ENV !== 'production',
       error(error) {
