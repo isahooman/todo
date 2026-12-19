@@ -58,6 +58,11 @@ import {
 
 const r = withRoute;
 
+/**
+ * API routes by path and method.
+ * @type {object}
+ * @author isahooman
+ */
 const apiRoutes = {
   '/api/client-version': { GET: r(handleClientVersion) },
 
@@ -101,24 +106,32 @@ const apiRoutes = {
   '/api/teams/:id/members/:userId': { DELETE: r(removeMemberRoute) },
 };
 
+/**
+ * Matches API routes to incoming requests and collects allowed methods for 405 responses.
+ * @type {object[]}
+ * @author isahooman
+ */
 const routePatterns = Object.entries(apiRoutes).map(([route, handlers]) => ({
   pattern: new RegExp(`^${route.replace(/:[^/]+/g, '[^/]+')}$`),
   methods: Object.keys(handlers),
 }));
 
-function allowedMethods(pathname) {
-  const methods = new Set();
-  for (const { pattern, methods: list } of routePatterns) if (pattern.test(pathname)) list.forEach(m => methods.add(m));
-  return [...methods];
-}
-
+/**
+ * Serves client files, and answers 404 or 405 for unmatched API requests.
+ * @param {Request} req Incoming request.
+ * @returns {Promise<Response>} The file or error response.
+ * @author isahooman
+ */
 async function serveStatic(req) {
   const pathname = pathnameOf(req);
   const headers = new Headers();
 
   try {
     if (pathname.startsWith('/api/')) {
-      const allowed = allowedMethods(pathname);
+      // Collect the methods that exist for this path so the 405 can list them.
+      const allowed = [
+        ...new Set(routePatterns.filter(({ pattern }) => pattern.test(pathname)).flatMap(({ methods }) => methods)),
+      ];
       if (allowed.length === 0) return jsonError('Not found', 404);
       const response = jsonError('Method not allowed', 405);
       response.headers.set('Allow', allowed.join(', '));
@@ -151,21 +164,21 @@ async function serveStatic(req) {
   }
 }
 
-function handleFetch(req, server) {
-  if (req.headers.get('upgrade') === 'websocket') return handleWebSocketUpgrade(req, server);
-  return serveStatic(req);
-}
-
+/**
+ * Starts the server and registers shutdown handlers.
+ * @returns {Promise<void>} Resolves when the server is listening.
+ * @author isahooman
+ */
 async function startServer() {
   let shuttingDown = false;
 
   try {
-    try {
-      await checkConnection();
-    } catch (error) {
+    await checkConnection().catch(error => {
       console.error(`[STORAGE] database unavailable: ${error.message}`);
       process.exit(1);
-    }
+    });
+
+    // Offer legacy import if the database is empty.
     await offerLegacyImport();
     await Promise.all([runMigrations(), ensureClientBuilt()]);
     await startClusterEvents();
@@ -179,7 +192,8 @@ async function startServer() {
         return Response.json({ error: 'Internal server error' }, { status: 500 });
       },
       routes: apiRoutes,
-      fetch: handleFetch,
+      fetch: (req, bunServer) =>
+        req.headers.get('upgrade') === 'websocket' ? handleWebSocketUpgrade(req, bunServer) : serveStatic(req),
       websocket: {
         ...handleWebSocketConnection,
         perMessageDeflate: false,
@@ -198,20 +212,15 @@ async function startServer() {
 
     scheduleCleanupJobs().catch(error => console.error('[CLEANUP] scheduler failed:', error));
 
+    // Graceful shutdown
     const safeShutdown = async reason => {
       if (shuttingDown) return;
       shuttingDown = true;
       await gracefulShutdown(reason, server);
     };
 
-    const signals = ['SIGTERM', 'SIGINT'];
-    if (process.platform !== 'win32') signals.push('SIGHUP');
-    else signals.push('SIGBREAK');
-
-    for (const signal of signals)
-      process.once(signal, () => {
-        safeShutdown(signal);
-      });
+    const signals = ['SIGTERM', 'SIGINT', process.platform === 'win32' ? 'SIGBREAK' : 'SIGHUP'];
+    for (const signal of signals) process.once(signal, () => safeShutdown(signal));
 
     process.on('unhandledRejection', reason => {
       console.error('[SERVER] unhandled rejection:', reason);
